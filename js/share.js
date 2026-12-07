@@ -1,7 +1,7 @@
 // Plain-text export of a session's raw scores for sending to a coach, and the
 // share dialog both pages use to send it.
 
-import { POSITION_LABELS, endPosition, sessionSetup } from './scoring.js?v=17';
+import { POSITION_LABELS, endPosition, sessionSetup, isTotalsOnly } from './scoring.js?v=18';
 
 export function rawScoresText(session, dateLabel) {
   const { distanceM, targetCm } = sessionSetup(session);
@@ -14,6 +14,12 @@ export function rawScoresText(session, dateLabel) {
   if (session.notes) lines.push(`Notes: ${session.notes}`);
   if (session.lite || session.blind) lines.push('Scored without seeing running scores (Archery Pro Lite)');
   lines.push('');
+
+  if (isTotalsOnly(session)) {
+    if (POSITION_LABELS[session.position]) lines.push(`Target position: ${POSITION_LABELS[session.position]}`);
+    lines.push(`Total score: ${session.total}`, `Arrows: ${session.arrows}`, '(Totals only, no end-by-end scores)');
+    return lines.join('\n');
+  }
 
   const ends = session.ends.filter((e) => e.length);
   session.ends.forEach((end, i) => {

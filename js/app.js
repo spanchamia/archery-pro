@@ -1,14 +1,14 @@
-import { storage } from './storage.js?v=17';
+import { storage } from './storage.js?v=18';
 import {
   ARROW_VALUES, endTotal, sessionStats, ringClass, fmt, isEndOpen,
   TARGET_SIZES_CM, DISTANCES_M, DEFAULT_SETUP, sessionSetup, setupKey, setupLabel,
-  POSITIONS, POSITION_LABELS, endPosition, positionStats,
-} from './scoring.js?v=17';
-import { renderLineChart } from './chart.js?v=17';
-import { initTheme } from './theme.js?v=17';
-import { initShareDialog, openShare } from './share.js?v=17';
-import * as S from './session.js?v=17';
-import { tallyRows } from './tally.js?v=17';
+  POSITIONS, POSITION_LABELS, endPosition, positionStats, isTotalsOnly, hasScores,
+} from './scoring.js?v=18';
+import { renderLineChart } from './chart.js?v=18';
+import { initTheme } from './theme.js?v=18';
+import { initShareDialog, openShare } from './share.js?v=18';
+import * as S from './session.js?v=18';
+import { tallyRows } from './tally.js?v=18';
 
 const $ = (sel) => document.querySelector(sel);
 const SLOTS_SHOWN = 12; // arrow boxes reserved for the current end
@@ -60,6 +60,7 @@ function showView(name) {
 }
 
 function renderPractice() {
+  $('#totals-form').hidden = true;
   $('#start-form').hidden = !!active;
   $('#active-session').hidden = !active;
   if (!active) {
@@ -150,7 +151,7 @@ function renderEndChart(st) {
 }
 
 async function renderHistory() {
-  const allSessions = (await storage.listSessions()).filter((s) => s.ends.some((e) => e.length));
+  const allSessions = (await storage.listSessions()).filter(hasScores);
   const allWithStats = allSessions.map((s) => ({ s, st: sessionStats(s), setup: sessionSetup(s) }));
 
   // One setup at a time on the chart and stats: averages from different
@@ -196,7 +197,13 @@ async function renderHistory() {
 
   renderLineChart(
     $('#chart'),
-    withStats.map(({ s, st }) => ({ date: s.date, value: st.avgArrow, note: sessionNoteSummary(s) })),
+    withStats.map(({ s, st }) => ({
+      date: s.date,
+      value: st.avgArrow,
+      note: sessionNoteSummary(s),
+      label: isTotalsOnly(s) ? 'Totals only' : '',
+      hollow: isTotalsOnly(s),
+    })),
     {
       emptyText: progressPosition === 'all'
         ? 'Finish a session to see your progress here.'
@@ -210,17 +217,19 @@ async function renderHistory() {
     .reverse()
     .map(({ s, st, setup }) => `<li class="session-item">
       <div class="session-main">
-        <strong>${longDate(s.date)}</strong>${s.id === active?.id ? ' <span class="badge">in progress</span>' : ''}
-        <span class="muted">${setupLabel(setup)} · ${st.ends} end${st.ends === 1 ? '' : 's'} · ${st.arrows} arrows</span>
+        <strong>${longDate(s.date)}</strong>${s.id === active?.id ? ' <span class="badge">in progress</span>' : ''}${isTotalsOnly(s) ? ' <span class="badge totals-badge">totals only</span>' : ''}
+        <span class="muted">${setupLabel(setup)} · ${isTotalsOnly(s) ? `${POSITION_LABELS[s.position] || 'Top'} · ` : `${st.ends} end${st.ends === 1 ? '' : 's'} · `}${st.arrows} arrows</span>
         ${noteLines(s)}
       </div>
       <div class="session-score">
         <span class="stat-value">${fmt(st.avgArrow)}</span>
-        <span class="muted">${st.total} pts · ${st.tens} 10s</span>
+        <span class="muted">${st.total} pts${st.tens === null ? '' : ` · ${st.tens} 10s`}</span>
       </div>
       <div class="session-actions">
         <span class="row">
-          <button class="secondary small" data-resume="${s.id}">${s.id === active?.id ? 'Continue' : 'Open'}</button>
+          ${isTotalsOnly(s)
+            ? `<button class="secondary small" data-edit-totals="${s.id}">Edit</button>`
+            : `<button class="secondary small" data-resume="${s.id}">${s.id === active?.id ? 'Continue' : 'Open'}</button>`}
           <button class="secondary small" data-share="${s.id}">Share</button>
         </span>
         <button class="icon-btn" data-delete-session="${s.id}" aria-label="Delete session">✕</button>
@@ -334,6 +343,88 @@ async function startSession(form) {
   renderPractice();
 }
 
+// ---------- totals-only sessions ----------
+
+async function openTotalsForm(session = null) {
+  const form = $('#totals-form');
+  form.reset();
+  if (session) {
+    form.id.value = session.id;
+    form.date.value = session.date;
+    form.distanceM.value = String(sessionSetup(session).distanceM);
+    form.targetCm.value = String(sessionSetup(session).targetCm);
+    form.position.value = ['top', 'bottom', 'mixed'].includes(session.position) ? session.position : 'top';
+    form.total.value = session.total;
+    form.arrows.value = session.arrows;
+    form.notes.value = session.notes || '';
+  } else {
+    form.id.value = '';
+    form.date.value = todayISO();
+    const sessions = await storage.listSessions();
+    const last = sessions[sessions.length - 1];
+    const setup = last ? sessionSetup(last) : DEFAULT_SETUP;
+    form.distanceM.value = String(setup.distanceM);
+    form.targetCm.value = String(setup.targetCm);
+  }
+  $('#totals-title').textContent = session ? 'Edit totals' : 'Add totals only';
+  $('#totals-error').hidden = true;
+  updateTotalsAvg();
+  document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === 'practice')));
+  $('#view-history').hidden = true;
+  $('#view-practice').hidden = false;
+  $('#start-form').hidden = true;
+  $('#active-session').hidden = true;
+  form.hidden = false;
+  window.scrollTo(0, 0);
+}
+
+function readTotals(form) {
+  const total = Number(form.total.value);
+  const arrows = Number(form.arrows.value);
+  if (form.total.value === '' || !Number.isInteger(total) || total < 0) return { error: 'Enter the total score as a whole number.' };
+  if (!Number.isInteger(arrows) || arrows < 1) return { error: 'Enter how many arrows were shot.' };
+  if (total > arrows * 10) return { error: `${arrows} arrows can score at most ${arrows * 10}.` };
+  return { total, arrows };
+}
+
+function updateTotalsAvg() {
+  $('#totals-error').hidden = true;
+  const { total, arrows, error } = readTotals($('#totals-form'));
+  $('#totals-avg').textContent = error ? '' : `Average ${fmt(total / arrows)} per arrow`;
+}
+
+async function saveTotals(form) {
+  const { total, arrows, error } = readTotals(form);
+  if (error) {
+    $('#totals-error').textContent = error;
+    $('#totals-error').hidden = false;
+    return;
+  }
+  const existing = form.id.value ? await storage.getSession(form.id.value) : null;
+  const base = existing || S.newSession({ date: todayISO(), distanceM: 0, targetCm: 0, position: 'top' });
+  const session = {
+    ...base,
+    date: form.date.value || todayISO(),
+    distanceM: Number(form.distanceM.value),
+    targetCm: Number(form.targetCm.value),
+    position: form.position.value,
+    notes: form.notes.value.trim(),
+    totalsOnly: true,
+    total,
+    arrows,
+    ends: [],
+    endPositions: [],
+    endNotes: [],
+    endOpen: false,
+    completed: true,
+  };
+  await storage.saveSession(session);
+  progressSetup = setupKey(sessionSetup(session));
+  progressPosition = 'all';
+  form.hidden = true;
+  showView('history');
+}
+
 async function resumeSession(id) {
   if (active && active.id !== id) {
     if (!confirm('Close the session in progress and open this one?')) return;
@@ -377,9 +468,10 @@ async function importData(file) {
 // ---------- wiring ----------
 
 function buildSetupOptions() {
-  const form = $('#start-form');
-  form.distanceM.innerHTML = DISTANCES_M.map((d) => `<option value="${d}">${d} m</option>`).join('');
-  form.targetCm.innerHTML = TARGET_SIZES_CM.map((t) => `<option value="${t}">${t} cm</option>`).join('');
+  for (const form of [$('#start-form'), $('#totals-form')]) {
+    form.distanceM.innerHTML = DISTANCES_M.map((d) => `<option value="${d}">${d} m</option>`).join('');
+    form.targetCm.innerHTML = TARGET_SIZES_CM.map((t) => `<option value="${t}">${t} cm</option>`).join('');
+  }
 }
 
 function buildKeypad() {
@@ -398,6 +490,13 @@ async function init() {
   if (active && S.makeVariable(active)) await persist();
 
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showView(t.dataset.view)));
+  $('#totals-link').addEventListener('click', () => openTotalsForm());
+  $('#totals-cancel').addEventListener('click', () => showView('practice'));
+  $('#totals-form').addEventListener('input', updateTotalsAvg);
+  $('#totals-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveTotals(e.target);
+  });
   $('#start-form').addEventListener('submit', (e) => {
     e.preventDefault();
     startSession(e.target);
@@ -435,6 +534,8 @@ async function init() {
   });
   $('#session-list').addEventListener('click', (e) => {
     const resume = e.target.closest('[data-resume]')?.dataset.resume;
+    const editTotals = e.target.closest('[data-edit-totals]')?.dataset.editTotals;
+    if (editTotals) storage.getSession(editTotals).then((s) => s && openTotalsForm(s));
     const del = e.target.closest('[data-delete-session]')?.dataset.deleteSession;
     const share = e.target.closest('[data-share]')?.dataset.share;
     if (share) storage.getSession(share).then((s) => s && openShare(s, longDate(s.date)));

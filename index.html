@@ -19,7 +19,7 @@
       if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
     } catch {}
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=17">
+  <link rel="stylesheet" href="css/styles.css?v=18">
 </head>
 <body>
   <header class="app-header">
@@ -59,7 +59,47 @@
           <input type="text" name="notes" placeholder="e.g. triple spot, new arrows" maxlength="80">
         </label>
         <button type="submit" class="primary">Start session</button>
+        <button type="button" id="totals-link" class="link-btn">Only have the total score? Add totals only</button>
         <p class="lite-link muted">Want the archer to enter scores without seeing averages? Open <a href="lite.html">Archery Pro Lite</a> on their phone.</p>
+      </form>
+
+      <form id="totals-form" class="card" hidden novalidate>
+        <h2 id="totals-title">Add totals only</h2>
+        <p class="muted totals-hint">For a session where you only know the total score and number of arrows.</p>
+        <input type="hidden" name="id">
+        <label>Date
+          <input type="date" name="date" required>
+        </label>
+        <div class="field-row">
+          <label>Distance
+            <select name="distanceM"></select>
+          </label>
+          <label>Target size
+            <select name="targetCm"></select>
+          </label>
+        </div>
+        <label>Target position
+          <select name="position">
+            <option value="top">Top</option>
+            <option value="bottom">Bottom</option>
+            <option value="mixed">Mixed</option>
+          </select>
+        </label>
+        <div class="field-row">
+          <label>Total score
+            <input type="number" name="total" inputmode="numeric" min="0" step="1" required placeholder="e.g. 512">
+          </label>
+          <label>Arrows
+            <input type="number" name="arrows" inputmode="numeric" min="1" step="1" required placeholder="e.g. 60">
+          </label>
+        </div>
+        <p id="totals-avg" class="muted totals-avg"></p>
+        <label>Notes <span class="muted">(optional)</span>
+          <textarea name="notes" rows="3" maxlength="300" placeholder="e.g. club shoot, tried a new anchor point"></textarea>
+        </label>
+        <p id="totals-error" class="form-error" hidden></p>
+        <button type="submit" class="primary">Save session</button>
+        <button type="button" id="totals-cancel" class="secondary totals-cancel">Cancel</button>
       </form>
 
       <div id="active-session" hidden>
@@ -181,7 +221,7 @@
     <button id="share-close" class="primary" type="button">Done</button>
   </dialog>
 
-  <script type="module" src="js/app.js?v=17"></script>
+  <script type="module" src="js/app.js?v=18"></script>
   <script>
     // Keep a copy of the app on the device so it works offline.
     if ('serviceWorker' in navigator) {

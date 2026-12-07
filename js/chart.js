@@ -28,7 +28,8 @@ function shortDate(iso) {
 }
 
 // points: [{ date: 'YYYY-MM-DD', value: Number, label: String, note: String }]
-// A point with a note gets a ring and a small flag above the plot.
+// A point with a note gets a ring and a small flag above the plot; a point
+// with hollow: true is drawn as an open circle (totals-only sessions).
 // options:
 //   xLabel(point, i)  axis / tooltip text for a point (default: short date)
 //   unit              text after the value in the tooltip
@@ -101,7 +102,7 @@ export function renderLineChart(container, points, options = {}) {
     el('path', { d: `M${x(i)},${m.top - 14} l0,8 l7,-4 z`, class: 'note-flag' }, svg);
     el('circle', { cx: x(i), cy: y(p.value), r: 8, class: 'note-ring' }, svg);
   });
-  const dots = points.map((p, i) => el('circle', { cx: x(i), cy: y(p.value), r: 4, class: 'series-dot' }, svg));
+  const dots = points.map((p, i) => el('circle', { cx: x(i), cy: y(p.value), r: 4, class: p.hollow ? 'series-dot hollow' : 'series-dot' }, svg));
 
   // Direct label on the latest point.
   const last = points[points.length - 1];

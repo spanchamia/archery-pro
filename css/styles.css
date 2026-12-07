@@ -454,3 +454,15 @@ button:disabled { opacity: 0.4; cursor: default; }
 .chart .note-flag { fill: var(--series); }
 .chart .note-ring { fill: none; stroke: var(--series); stroke-width: 1.5; }
 .tooltip-note { display: block; margin-top: 4px; max-width: 220px; white-space: normal; font-size: 0.8rem; }
+
+/* ---------- totals-only sessions ---------- */
+
+.link-btn { display: block; width: 100%; margin-top: 12px; background: none; border: 0; color: var(--accent); font-size: 0.9rem; font-weight: 600; padding: 8px; }
+.totals-hint { margin: -4px 0 14px; font-size: 0.9rem; }
+.totals-avg { margin: -6px 0 14px; font-size: 0.9rem; min-height: 1.2em; }
+.totals-cancel { width: 100%; margin-top: 8px; }
+.form-error { color: var(--danger); font-size: 0.9rem; margin: 0 0 12px; }
+#totals-form textarea { width: 100%; margin-top: 6px; font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; resize: vertical; }
+.totals-badge { background: var(--bg); color: var(--text-muted); border: 1px solid var(--border); }
+.chart .series-dot.hollow { fill: var(--surface); stroke: var(--series); stroke-width: 2; }
+.session-main .totals-badge { align-self: flex-start; margin: 2px 0; }
